@@ -73,7 +73,6 @@ export class PuzzleEngine {
   // kiritish
   private pointers = new Map<number, { x: number; y: number }>();
   private drag: { g: number; lastX: number; lastY: number; moved: boolean } | null = null;
-  private pan: { lastX: number; lastY: number } | null = null;
   private pinch: { dist: number; cx: number; cy: number } | null = null;
   private ro: ResizeObserver;
 
@@ -264,6 +263,8 @@ export class PuzzleEngine {
     this.s = s;
     this.ox = this.cw / 2 - v.cx * s;
     this.oy = (this.ch + topInset(this.cw)) / 2 - v.cy * s;
+    if (v.z <= 1.001) this.fit();
+    else this.clampView();
     this.dirty = true;
     this.scheduleBitmaps(0);
   }
@@ -289,11 +290,12 @@ export class PuzzleEngine {
   private computeArea(): Rect {
     const { W, H } = this;
     const va = this.cw / Math.max(1, this.ch - topInset(this.cw));
-    const need = 3.4 * W * H;
-    let AH = Math.max(H * 1.4, Math.sqrt(need / va));
+    // doska ekranning kattaroq qismini egallaydi, bo'laklar uning atrofida zichroq turadi
+    const need = 2.6 * W * H;
+    let AH = Math.max(H * 1.3, Math.sqrt(need / va));
     let AW = AH * va;
-    if (AW < W * 1.4) {
-      AW = W * 1.4;
+    if (AW < W * 1.3) {
+      AW = W * 1.3;
       AH = Math.max(AH, AW / va);
     }
     return { x: -(AW - W) / 2, y: -(AH - H) / 2, w: AW, h: AH };
@@ -307,8 +309,8 @@ export class PuzzleEngine {
     let slots: [number, number][] = [];
     for (let attempt = 0; attempt < 12; attempt++) {
       slots = [];
-      const sx = pw + gap * 1.6;
-      const sy = ph + gap * 1.6;
+      const sx = pw + gap * 1.05;
+      const sy = ph + gap * 1.05;
       const nx = Math.floor((area.w - gap) / sx);
       const ny = Math.floor((area.h - gap) / sy);
       const offX = area.x + (area.w - nx * sx) / 2 + gap * 0.8;
@@ -360,7 +362,7 @@ export class PuzzleEngine {
     const bh = Math.ceil((ph + pad * 2) * R);
     const kx = iw / W;
     const ky = ih / H;
-    const lw = Math.max(K * 0.03, 1.2 / R);
+    const lw = Math.max(K * 0.014, 0.8 / R);
     for (let i = 0; i < this.n; i++) {
       const c = i % this.cols;
       const r = Math.floor(i / this.cols);
@@ -387,17 +389,17 @@ export class PuzzleEngine {
       fc.lineWidth = lw * 2;
       fc.save();
       fc.translate(lw * 0.7, lw * 0.7);
-      fc.strokeStyle = "rgba(255,255,255,0.32)";
+      fc.strokeStyle = "rgba(255,255,255,0.16)";
       fc.stroke(path);
       fc.restore();
       fc.save();
       fc.translate(-lw * 0.7, -lw * 0.7);
-      fc.strokeStyle = "rgba(0,0,0,0.30)";
+      fc.strokeStyle = "rgba(0,0,0,0.14)";
       fc.stroke(path);
       fc.restore();
       fc.restore();
-      fc.lineWidth = Math.max(0.6 / R, K * 0.006);
-      fc.strokeStyle = "rgba(0,0,0,0.25)";
+      fc.lineWidth = Math.max(0.5 / R, K * 0.004);
+      fc.strokeStyle = "rgba(0,0,0,0.12)";
       fc.stroke(path);
       this.flat[i] = f;
 
@@ -524,7 +526,6 @@ export class PuzzleEngine {
     this.pointers.set(e.pointerId, p);
     if (this.pointers.size === 2) {
       if (this.drag) this.endDrag();
-      this.pan = null;
       const [a, b] = [...this.pointers.values()];
       this.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
       return;
@@ -537,9 +538,6 @@ export class PuzzleEngine {
       this.order.push(g);
       this.canvas.style.cursor = "grabbing";
       this.dirty = true;
-    } else {
-      this.pan = { lastX: p.x, lastY: p.y };
-      this.canvas.style.cursor = "grabbing";
     }
   };
 
@@ -571,14 +569,6 @@ export class PuzzleEngine {
       this.dirty = true;
       return;
     }
-    if (this.pan) {
-      this.ox += p.x - this.pan.lastX;
-      this.oy += p.y - this.pan.lastY;
-      this.pan.lastX = p.x;
-      this.pan.lastY = p.y;
-      this.dirty = true;
-      return;
-    }
     if (e.pointerType === "mouse") {
       this.canvas.style.cursor = this.pick(p.x, p.y) !== null ? "grab" : "default";
     }
@@ -588,32 +578,42 @@ export class PuzzleEngine {
     this.pointers.delete(e.pointerId);
     if (this.pointers.size < 2) this.pinch = null;
     if (this.drag) this.endDrag();
-    if (this.pointers.size === 0) {
-      this.pan = null;
-      this.canvas.style.cursor = "default";
-    }
+    if (this.pointers.size === 0) this.canvas.style.cursor = "default";
   };
 
   private onWheel = (e: WheelEvent) => {
     e.preventDefault();
     const p = this.local(e);
+    // faqat zoom; gorizontal aylantirish ekranni surmaydi
     if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
       this.zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
-    } else {
-      this.ox -= e.deltaX;
-      this.dirty = true;
     }
   };
 
   private zoomAt(x: number, y: number, f: number) {
     const fitS = this.fitScale();
-    const ns = Math.min(fitS * 8, Math.max(fitS * 0.5, this.s * f));
+    const ns = Math.min(fitS * 8, Math.max(fitS, this.s * f));
+    if (ns <= fitS * 1.001) {
+      // eng kichik zoom = ekranga moslangan holat
+      this.fit();
+      return;
+    }
     const [wx, wy] = this.toWorld(x, y);
     this.s = ns;
     this.ox = x - wx * ns;
     this.oy = y - wy * ns;
+    this.clampView();
     this.dirty = true;
     this.scheduleBitmaps(140);
+  }
+
+  /** zoom qilinganda ko'rinish o'yin maydonidan chiqib ketmasin */
+  private clampView() {
+    const top = topInset(this.cw);
+    const a = this.area, s = this.s;
+    const clamp = (o: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, o)));
+    this.ox = clamp(this.ox, this.cw - 16 - (a.x + a.w) * s, 16 - a.x * s);
+    this.oy = clamp(this.oy, this.ch - 16 - (a.y + a.h) * s, top - a.y * s);
   }
 
   private moveGroup(g: number, dx: number, dy: number, clamp = false) {

@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { browser } from "react-dom";
 import {
-  ArrowLeft, Eye, Frame, Shuffle, ImageIcon, ZoomIn, ZoomOut, Scan,
+  ArrowLeft, Eye, Frame, Shuffle, ImageIcon, ZoomIn, ZoomOut,
   Volume2, VolumeX, Maximize, Minimize, Palette, RotateCcw, X,
 } from "lucide-react";
 import { PuzzleEngine } from "@/lib/engine";
@@ -21,6 +21,11 @@ const BACKGROUNDS = [
   { name: "Yong'oq", swatch: "#5a4535", css: "radial-gradient(130% 100% at 50% 30%, #634c3b 0%, #46352a 100%)", light: false },
   { name: "Och kulrang", swatch: "#d6d9d4", css: "radial-gradient(130% 100% at 50% 30%, #e1e3df 0%, #cdd1cb 100%)", light: true },
 ];
+
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(() => {});
+}
 
 type Prefs = { bg: number; sound: boolean };
 const PREFS_KEY = "jumboq:prefs";
@@ -208,10 +213,6 @@ export default function PuzzleGame() {
     return () => document.removeEventListener("fullscreenchange", onFs);
   }, []);
 
-  const toggleFull = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else document.documentElement.requestFullscreen().catch(() => {});
-  };
 
   // Klaviatura
   useEffect(() => {
@@ -222,7 +223,7 @@ export default function PuzzleGame() {
       else if (k === "e") setEdges((v) => !v);
       else if (k === "p") setPreview((v) => !v);
       else if (k === "s") engineRef.current?.rescatter();
-      else if (k === "f") engineRef.current?.fit();
+      else if (k === "f") toggleFull();
       else if (k === "+" || k === "=") engineRef.current?.zoomBy(1.25);
       else if (k === "-") engineRef.current?.zoomBy(0.8);
     };
@@ -310,9 +311,6 @@ export default function PuzzleGame() {
             <ToolBtn onClick={() => engineRef.current?.zoomBy(0.8)} label="Kichraytirish (−)">
               <ZoomOut size={19} />
             </ToolBtn>
-            <ToolBtn onClick={() => engineRef.current?.fit()} label="Ekranga moslash (F)">
-              <Scan size={19} />
-            </ToolBtn>
             <ToolBtn onClick={() => engineRef.current?.zoomBy(1.25)} label="Kattalashtirish (+)">
               <ZoomIn size={19} />
             </ToolBtn>
@@ -333,7 +331,7 @@ export default function PuzzleGame() {
             <RotateCcw size={19} />
           </ToolBtn>
           <span className="hidden sm:contents">
-            <ToolBtn onClick={toggleFull} label={full ? "To'liq ekrandan chiqish" : "To'liq ekran"}>
+            <ToolBtn onClick={toggleFull} label={full ? "To'liq ekrandan chiqish (F)" : "To'liq ekran (F)"}>
               {full ? <Minimize size={19} /> : <Maximize size={19} />}
             </ToolBtn>
           </span>
